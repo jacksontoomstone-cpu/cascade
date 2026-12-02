@@ -1674,7 +1674,8 @@ const SAVE = "plumb15-";   // bumped from plumb14- to clear everyone's old progr
 // Players see two boards: the intro, which never changes, and today's daily. Every other board is archived (no way to reach it).
 const INTRO = 18;
 const DAILY_START = "2026-11-16";   // the first day with a daily puzzle
-const DAILY = [19, 21, 22, 23, 24, 25, 26, 27, 28];                 // board for each day from DAILY_START; add one index per new day
+const _ = null;   // a day with no daily
+const DAILY = [19, 21, 22, 23, 24, 25, _, _, _, _, _, _, _, _, _, _, 26, 27, 28];   // board for each day from DAILY_START (Nov 22–Dec 1 empty; 26–28 = Dec 2–4); add one index per new day
 const DRAFTS = [20];                              // finished boards waiting for a day (not playable until moved into DAILY)
 const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const today = () => window.CASCADE_TODAY || dayKey(new Date());   // the player's own calendar day
@@ -1692,14 +1693,14 @@ const dateOf = i => { const d = new Date(DAILY_START + "T12:00"); d.setDate(d.ge
 const shortDate = d => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 function pastDailies() {
   const n = Math.round((Date.parse(today() + "T12:00") - Date.parse(DAILY_START + "T12:00")) / 864e5);
-  return DAILY.slice(0, Math.max(0, Math.min(n, DAILY.length))).reverse();   // newest first, never today's or later
+  return DAILY.slice(0, Math.max(0, Math.min(n, DAILY.length))).filter(i => i !== null).reverse();   // newest first, never today's or later
 }
 // the archive is every daily so far, oldest first, with the intro just before today's; the arrows walk it. The old classic boards are retired.
 const extras = () => [...upcoming(), ...pastDailies()];
 function timeline() {
   const n = Math.round((Date.parse(today() + "T12:00") - Date.parse(DAILY_START + "T12:00")) / 864e5);
-  const upTo = DAILY.slice(0, Math.max(0, Math.min(n + 1, DAILY.length)));
-  const ahead = adm() ? DAILY.filter(i => !upTo.includes(i)) : [];   // admins can arrow ahead into upcoming dailies
+  const upTo = DAILY.slice(0, Math.max(0, Math.min(n + 1, DAILY.length))).filter(i => i !== null);
+  const ahead = adm() ? DAILY.filter(i => i !== null && !upTo.includes(i)) : [];   // admins can arrow ahead into upcoming dailies
   // the intro sits just before today's daily, so › from the intro goes straight to today; older dailies are back behind ‹
   const d = dailyIdx(), past = upTo.filter(i => i !== d);
   return [...past, INTRO, ...(d !== null ? [d] : []), ...ahead];
@@ -1714,7 +1715,7 @@ const ok7 = () => store.get(K7) === q7() || adm();
 // admin mode: the code itself never appears here, only its scrambled form
 const KA = "cx-a1", A7 = "45eydu";
 const adm = () => store.get(KA) === "a1." + A7;
-const upcoming = () => adm() ? DAILY.filter(i => i !== dailyIdx() && !pastDailies().includes(i)) : [];
+const upcoming = () => adm() ? DAILY.filter(i => i !== null && i !== dailyIdx() && !pastDailies().includes(i)) : [];
 // board colors for Unlimited: the color button steps through these
 const HUES = [["Blue", 198, 1], ["Red", 356, 1], ["Gold", 45, 1], ["Pink", 322, 1], ["Purple", 268, 1], ["Silver", 212, .3, 15, 22]];
 const KH = "cx-color2";   // saved by name, so the list can change without mixing up anyone's pick
@@ -2629,7 +2630,7 @@ function openStats() {
 // admin only: started / finished / solved per puzzle, newest first, from the results database
 function renderAdminPlayers(el) {
   el.hidden = !adm(); if (!adm()) return;
-  const boards = [...DAILY].reverse().filter(i => dateOf(i) <= new Date()).concat(INTRO);
+  const boards = [...DAILY].reverse().filter(i => i !== null && dateOf(i) <= new Date()).concat(INTRO);
   const cell = v => v == null ? "–" : v;
   const rows = boards.map(i => {
     const h = crowdData[i], won = h ? Object.values(h.won || {}).reduce((a, b) => a + b, 0) : null;
