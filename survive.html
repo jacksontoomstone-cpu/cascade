@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Survive</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap">
+<style>
+/* One flat color for the whole arena. The player is a tiny bright square; hazards are red. */
+:root {
+  --bg: #11141c;        /* the one background color */
+  --edge: #1c2130;      /* arena border, barely visible */
+  --player: #f4f1de;
+  --hazard: #ff5a4e;
+  --ink: #f4f1de;
+  --muted: #7d859c;
+  --accent: #ffd166;
+  --pixel: "Press Start 2P", "Courier New", monospace;
+  --term: "VT323", "Courier New", monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--term); font-size: 20px; overflow: hidden;
+  display: grid; place-items: center; user-select: none; -webkit-user-select: none; touch-action: none; }
+
+#stage { position: relative; }
+canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; outline: 1px solid var(--edge); }
+
+#hud { position: absolute; top: 10px; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 12px;
+  font-family: var(--pixel); font-size: 11px; color: var(--muted); pointer-events: none; }
+#hud b { color: var(--ink); font-weight: normal; }
+
+.panel { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 14px; padding: 24px;
+  background: color-mix(in srgb, var(--bg) 86%, transparent); }
+.panel h1 { font-family: var(--pixel); font-size: 22px; margin: 0; letter-spacing: 2px; }
+.panel h2 { font-family: var(--pixel); font-size: 12px; margin: 0; color: var(--muted); font-weight: normal; }
+.panel p { margin: 0; line-height: 1.15; }
+.big { font-family: var(--pixel); font-size: 28px; color: var(--accent); }
+.muted { color: var(--muted); }
+button { font-family: var(--pixel); font-size: 12px; color: var(--bg); background: var(--ink); border: 0; padding: 12px 18px;
+  cursor: pointer; justify-self: center; box-shadow: 0 4px 0 var(--muted); }
+button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--muted); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+#board { list-style: none; margin: 4px auto 0; padding: 0; width: min(280px, 80vw); text-align: left; font-size: 20px; }
+#board li { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--edge); padding: 2px 0; }
+#board li.me { color: var(--accent); }
+.name { display: grid; gap: 6px; justify-items: center; font-family: var(--pixel); font-size: 10px; }
+#name { font-family: var(--pixel); font-size: 13px; width: 15em; text-align: center; color: var(--ink); background: transparent;
+  border: 0; border-bottom: 2px solid var(--muted); padding: 6px 4px; outline: none; }
+#name:focus { border-color: var(--accent); }
+.err { color: var(--hazard); font-size: 18px; }
+button:disabled { opacity: .35; cursor: default; }
+kbd { font-family: var(--pixel); font-size: 10px; border: 1px solid var(--muted); padding: 2px 5px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div id="hud" hidden><span>DAY <b id="hud-day"></b></span><span><b id="hud-time">0.00</b>s</span></div>
+
+  <section class="panel" id="intro">
+    <h1>SURVIVE</h1>
+    <h2 id="intro-day"></h2>
+    <p>Stay alive as long as you can.<span id="one-try"><br>One try per day.</span></p>
+    <label class="name"><span class="muted">YOUR NAME</span>
+      <input id="name" maxlength="14" autocomplete="nickname" spellcheck="false" placeholder="name"></label>
+    <p class="err" id="name-err" hidden>letters, numbers, spaces, . _ - only</p>
+    <p class="muted"><kbd>WASD</kbd> or <kbd>ARROWS</kbd> to move<br>drag on touch screens</p>
+    <button id="start">START</button>
+    <p class="muted" id="practice-note" hidden>practice mode: this run won't count</p>
+  </section>
+
+  <section class="panel" id="done" hidden>
+    <h2 id="done-title">YOU SURVIVED</h2>
+    <p class="big" id="done-time"></p>
+    <p class="muted" id="done-next"></p>
+    <h2 id="board-title">YOUR DAYS</h2>
+    <ol id="board"></ol>
+    <button id="again" hidden>PRACTICE AGAIN</button>
+  </section>
+</div>
+
+<script>
+(() => {
+  // ---------- daily setup ----------
+  const W = 320, H = 320;                 // arena size in game pixels (the same for every player, so times are fair)
+  const EPOCH = Date.UTC(2026, 11, 5);    // day 1
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const dayNum = Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - EPOCH) / 864e5) + 1;
+  // ONE_TRY: true = one attempt per device per day (launch). false = unlimited runs while we test; your best counts.
+  const ONE_TRY = false;
+  const practice = new URLSearchParams(location.search).has("practice");
+  const unlimited = practice || !ONE_TRY;
+
+  // seeded random: everyone gets the same hazards on the same day
+  function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+  // ---------- storage: one attempt per device per day ----------
+  const STORE = "survive:v1";
+  const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) || { days: {} }; } catch { return { days: {} }; } };
+  const save = s => { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch {} };
+  let store = load();
+
+  // a run that was in progress when the page closed counts with the last time saved
+  const pending = store.days[todayKey];
+  if (ONE_TRY && pending && pending.state === "playing") { pending.state = "done"; save(store); }
+
+  // ---------- canvas ----------
+  const cvs = document.getElementById("c"), ctx = cvs.getContext("2d");
+  let scale = 1;
+  function fit() {
+    const avail = Math.min(innerWidth, innerHeight) * 0.92;
+    scale = Math.max(1, Math.floor(avail / W * 2) / 2);   // half-step scaling keeps the pixels crisp
+    const dpr = devicePixelRatio || 1;
+    cvs.style.width = W * scale + "px"; cvs.style.height = H * scale + "px";
+    cvs.width = W * scale * dpr; cvs.height = H * scale * dpr;
+    ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+  }
+  addEventListener("resize", fit); fit();
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const COLORS = { bg: css("--bg"), player: css("--player"), hazard: css("--hazard") };
+
+  // ---------- input ----------
+  const keys = new Set();
+  const MAP = { KeyW: "u", ArrowUp: "u", KeyS: "d", ArrowDown: "d", KeyA: "l", ArrowLeft: "l", KeyD: "r", ArrowRight: "r" };
+  addEventListener("keydown", e => {
+    if (e.target.tagName === "INPUT") return;   // typing a name
+    if (MAP[e.code]) { keys.add(MAP[e.code]); e.preventDefault(); }
+    const canStart = mode === "intro" || (mode === "dead" && unlimited && !$("done").hidden);
+    if ((e.code === "Space" || e.code === "Enter") && canStart) { e.preventDefault(); begin(); }
+  });
+  addEventListener("keyup", e => { if (MAP[e.code]) keys.delete(MAP[e.code]); });
+  addEventListener("blur", () => keys.clear());
+
+  // touch: drag anywhere and the player moves the same way your finger does
+  let touch = null;
+  cvs.addEventListener("pointerdown", e => { touch = { x: e.clientX, y: e.clientY }; cvs.setPointerCapture(e.pointerId); });
+  cvs.addEventListener("pointermove", e => {
+    if (!touch || mode !== "play") return;
+    player.x += (e.clientX - touch.x) / scale; player.y += (e.clientY - touch.y) / scale;
+    touch = { x: e.clientX, y: e.clientY };
+  });
+  const endTouch = () => { touch = null; };
+  cvs.addEventListener("pointerup", endTouch); cvs.addEventListener("pointercancel", endTouch);
+
+  // ---------- game state ----------
+  const SIZE = 4;          // the player is 4×4 game pixels
+  const SPEED = 110;       // game pixels per second
+  let mode = "intro", t = 0, rand, player, hazards, nextSpawn;
+
+  function reset() {
+    rand = mulberry32(dayNum * 2654435761);
+    player = { x: W / 2 - SIZE / 2, y: H / 2 - SIZE / 2 };
+    hazards = []; t = 0; nextSpawn = 1.5;
+  }
+
+  // ---------- hazards ----------
+  // Each hazard type is { update(h, dt), draw(h) }. Add new types here as the game grows.
+  const TYPES = {
+    // drifter: enters from an edge and flies roughly toward where you were standing
+    drifter: {
+      spawn() {
+        const side = Math.floor(rand() * 4), s = 3 + Math.floor(rand() * 3);
+        const p = [[rand() * W, -s], [W + s, rand() * H], [rand() * W, H + s], [-s, rand() * H]][side];
+        const tx = player.x + (rand() - 0.5) * 80, ty = player.y + (rand() - 0.5) * 80;
+        const a = Math.atan2(ty - p[1], tx - p[0]), v = 45 + Math.min(t, 120) * 0.6 + rand() * 25;
+        return { type: "drifter", x: p[0], y: p[1], w: s, h: s, vx: Math.cos(a) * v, vy: Math.sin(a) * v };
+      },
+      update(h, dt) { h.x += h.vx * dt; h.y += h.vy * dt; },
+      draw(h) { ctx.fillStyle = COLORS.hazard; ctx.fillRect(Math.round(h.x), Math.round(h.y), h.w, h.h); },
+    },
+  };
+
+  // spawns get faster the longer you live: 1.1s apart at the start, 0.18s after two minutes
+  const spawnGap = () => Math.max(0.18, 1.1 - t * 0.0077);
+
+  const offscreen = h => h.x < -40 || h.y < -40 || h.x > W + 40 || h.y > H + 40;
+  const hits = (h) => {
+    const g = 0.5;  // a little forgiveness on every side
+    return player.x + g < h.x + h.w && player.x + SIZE - g > h.x && player.y + g < h.y + h.h && player.y + SIZE - g > h.y;
+  };
+
+  // ---------- loop (fixed 120 steps a second, so a run plays the same on every screen) ----------
+  const STEP = 1 / 120;
+  let last = 0, acc = 0, beat = 0;
+  function frame(ms) {
+    const dt = Math.min(0.1, (ms - last) / 1000 || 0); last = ms;
+    if (mode === "play") {
+      acc += dt;
+      while (acc >= STEP && mode === "play") { tick(STEP); acc -= STEP; }
+      document.getElementById("hud-time").textContent = t.toFixed(2);
+      if (ONE_TRY && !practice && (beat += dt) > 0.5) { beat = 0; store.days[todayKey].time = t; save(store); }
+    }
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  function tick(dt) {
+    t += dt;
+    let dx = (keys.has("r") ? 1 : 0) - (keys.has("l") ? 1 : 0);
+    let dy = (keys.has("d") ? 1 : 0) - (keys.has("u") ? 1 : 0);
+    if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
+    player.x = Math.min(W - SIZE, Math.max(0, player.x + dx * SPEED * dt));
+    player.y = Math.min(H - SIZE, Math.max(0, player.y + dy * SPEED * dt));
+
+    if ((nextSpawn -= dt) <= 0) { hazards.push(TYPES.drifter.spawn()); nextSpawn = spawnGap(); }
+    for (const h of hazards) TYPES[h.type].update(h, dt);
+    hazards = hazards.filter(h => !offscreen(h));
+    if (hazards.some(hits)) die();
+  }
+
+  function draw() {
+    ctx.fillStyle = COLORS.bg; ctx.fillRect(0, 0, W, H);
+    if (!player) return;
+    for (const h of hazards) TYPES[h.type].draw(h);
+    ctx.fillStyle = COLORS.player;
+    ctx.fillRect(Math.round(player.x), Math.round(player.y), SIZE, SIZE);
+  }
+
+  // ---------- flow ----------
+  const $ = id => document.getElementById(id);
+  $("intro-day").textContent = `DAY ${dayNum}`;
+  $("hud-day").textContent = dayNum;
+  $("practice-note").hidden = !unlimited;
+  $("one-try").hidden = unlimited;
+  if (!practice) $("practice-note").textContent = "testing: unlimited runs, your best counts";
+
+  // ---------- name ----------
+  const NAME_OK = /^[A-Za-z0-9 _.-]{1,14}$/;
+  const nameBox = $("name");
+  nameBox.value = store.name || "";
+  const cleanName = () => nameBox.value.trim().replace(/\s+/g, " ");
+  function nameValid() {
+    const n = cleanName(), ok = NAME_OK.test(n);
+    $("name-err").hidden = ok || !nameBox.value;
+    $("start").disabled = !ok;
+    return ok;
+  }
+  nameBox.addEventListener("input", nameValid);
+  nameBox.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); begin(); } });
+  nameValid();
+
+  function begin() {
+    if (mode === "play") return;
+    if (!nameValid()) { nameBox.focus(); return; }
+    store.name = cleanName(); save(store);
+    nameBox.blur();
+    reset(); mode = "play"; acc = 0;
+    $("intro").hidden = true; $("done").hidden = true; $("hud").hidden = false;
+    if (ONE_TRY && !practice) { store.days[todayKey] = { state: "playing", time: 0, day: dayNum }; save(store); }
+  }
+
+  function die() {
+    mode = "dead";
+    const time = t;
+    let best = false;
+    if (!practice) {
+      const prev = store.days[todayKey];
+      best = ONE_TRY || !prev || prev.state !== "done" || time > prev.time;
+      if (best) { store.days[todayKey] = { state: "done", time, day: dayNum }; save(store); }
+    }
+    // the server keeps each name's best for the day, so sending every run is fine
+    const sent = practice ? Promise.resolve() : submit(time);
+    setTimeout(() => { showDone(time, best); sent.then(loadBoard); }, 500);
+  }
+
+  // ---------- shared leaderboard (api/survive.js) ----------
+  async function submit(time) {
+    try {
+      await fetch("/api/survive", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ d: dayNum, n: store.name, t: Math.round(time * 100) }) });
+    } catch {}
+  }
+  async function loadBoard() {
+    try {
+      const r = await fetch(`/api/survive?d=${dayNum}`);
+      if (!r.ok) throw 0;
+      const { top } = await r.json();
+      $("board-title").textContent = `TODAY'S TOP ${top.length || ""}`.trim();
+      $("board").innerHTML = top.map((row, i) =>
+        `<li class="${row.n === store.name ? "me" : ""}"><span>${i + 1}. ${esc(row.n)}</span><span>${(row.t / 100).toFixed(2)}s</span></li>`).join("")
+        || `<li class="muted"><span>no one yet. you could be first</span></li>`;
+    } catch { /* no server (local file or database not connected): keep showing this device's days */ }
+  }
+  const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+  function showDone(time, best) {
+    $("hud").hidden = true; $("intro").hidden = true; $("done").hidden = false;
+    $("done-title").textContent = practice ? "PRACTICE RUN" : "YOU SURVIVED";
+    $("done-time").textContent = time.toFixed(2) + "s";
+    $("again").hidden = !unlimited;
+    $("again").textContent = practice ? "PRACTICE AGAIN" : "PLAY AGAIN";
+    $("again").focus();
+    // until the shared board answers, show this device's days
+    $("board-title").textContent = "YOUR DAYS";
+    const rows = Object.entries(store.days).filter(([, d]) => d.state === "done")
+      .sort((a, b) => b[1].time - a[1].time).slice(0, 7);
+    $("board").innerHTML = rows.map(([k, d]) =>
+      `<li class="${k === todayKey ? "me" : ""}"><span>Day ${d.day}</span><span>${d.time.toFixed(2)}s</span></li>`).join("")
+      || `<li class="muted"><span>no finished days yet</span></li>`;
+    tickCountdown();
+  }
+
+  function tickCountdown() {
+    const n = new Date(), mid = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1);
+    const s = Math.max(0, Math.floor((mid - n) / 1000));
+    const hh = String(Math.floor(s / 3600)).padStart(2, "0"), mm = String(Math.floor(s / 60) % 60).padStart(2, "0"), ss = String(s % 60).padStart(2, "0");
+    $("done-next").textContent = !ONE_TRY || practice ? "" : `next day in ${hh}:${mm}:${ss}`;
+    if (mode !== "play" && !$("done").hidden) setTimeout(tickCountdown, 1000);
+  }
+
+  $("start").onclick = begin;
+  $("again").onclick = begin;
+
+  // already played today? go straight to the result
+  const today = store.days[todayKey];
+  if (ONE_TRY && !practice && today && today.state === "done") { reset(); mode = "dead"; showDone(today.time); }
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
