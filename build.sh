@@ -39,8 +39,6 @@ mkdir -p dist
 } > dist/index.html
 
 cp og.png icon.png dist/
-# Survive: a separate game, served at /survive (vercel.json has cleanUrls on). Its leaderboard is api/survive.js.
-cp survive.html dist/survive.html
 printf 'User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n' "$SITE" > dist/robots.txt
 printf '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>%s/</loc><lastmod>%s</lastmod><changefreq>daily</changefreq></url>\n</urlset>\n' "$SITE" "$(date -u +%Y-%m-%d)" > dist/sitemap.xml
 

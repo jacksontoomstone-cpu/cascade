@@ -4,7 +4,7 @@
 //   GET  /api/survive?d=1  ->  { top: [ { n: name, t: hundredths }, ... ] }   (best 10, longest first)
 //
 // Storage is one Redis sorted set per day (key sv:<day>), scored by time. A name only ever moves up:
-// a slower run never replaces a faster one. Sets expire after 60 days. Uses the same Upstash database as api/results.js.
+// a slower run never replaces a faster one. Sets expire after 60 days. Uses the Redis (Upstash) database; deploy it with the game as api/survive.js.
 const DB_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const DB_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 
