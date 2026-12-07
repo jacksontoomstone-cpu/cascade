@@ -1815,6 +1815,8 @@ function applyHue() {
   $("colorBtn").hidden = false; $("colorBtn").setAttribute("aria-label", `Board color: ${name}`); $("colorBtn").title = name;
 }
 const STAMPS = 6;   // sets the bar size: about this many fills on the old point scale
+const ALT = { CLAUSTROPHOBIA: ["CLAUSTROPHOBIC"] };   // other spellings a word accepts (same length)
+const FIRST = { 32: [0, 1] };   // board index: top-word letters that get stamped first (Dec 10: TRANSPORTATION shows T, R first)
 const MORE_LETTERS_FROM = 29;   // boards from Dec 7 on: a 20% smaller tank, so 20% more top/side letters per solved word
 
 const $ = id => document.getElementById(id);
@@ -1888,6 +1890,7 @@ function load(i) {
   idx = i; P = parse(PUZZLES[i]); pending.clear(); busy = shaking = false;
   PW = P[0].w; litCells.clear(); hotCells.clear();
   ORDER = [...PW].map((_, n) => n).sort((a, b) => (a * 37 + i * 11) % 17 - (b * 37 + i * 11) % 17);   // letters unlock out of order
+  if (FIRST[i]) ORDER = [...FIRST[i], ...ORDER.filter(n => !FIRST[i].includes(n))];
   ORDER2 = [...P[P.length - 1].w].map((_, n) => n).sort((a, b) => (a * 41 + i * 7) % 13 - (b * 41 + i * 7) % 13);
   // a full bar stamps a letter into both special words; words pay 30% over this scale, so the bar fills fast
   { const n = P.map((_, r) => r).filter(r => !isSpecial(r) && !isCompound(r)); AVG = n.length ? Math.round(n.reduce((a, r) => a + plain(r), 0) / n.length / 5) * 5 : 50; }
@@ -2427,7 +2430,8 @@ function check() {
   if (segSolved(r, s)) return;
   if (cols.some(c => !shown(c))) { toast(`Fill in all ${cols.length} letters first`); return; }
   const guess = cols.map(shown).join("");
-  if (guess === word) {
+  if (guess === word || (ALT[word] || []).includes(guess)) {
+    if (guess !== word) cols.forEach(c => { S.typed[r][c - X(r)] = letterAt(r, c); });   // an accepted variant settles as the board's own spelling
     // a compound's other half counts too when it's already typed in correctly, so one Enter locks the whole word
     let all = cols;
     P[r].segs.forEach((g, i) => {
