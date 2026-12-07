@@ -1669,23 +1669,23 @@ const PUZZLES = [
   ],
   [
     ["VENTRILOQUISTS", 0, 0, ["Their lips don't move."], ""],
-    ["KILT", 4, 1, ["Bagpiper's skirt"], ""],
-    ["JINX", 9, 1, ["You owe me a soda!"], ""],
-    ["HOUDINI", 1, 2, ["Straitjacket legend"], ""],
-    ["OREO", 10, 2, ["Double Stuf"], ""],
-    ["CHOWDER", 0, 3, ["Clam soup"], ""],
-    ["GROOT", 8, 3, ["I am ___ (GotG)"], ""],
-    ["HOUR|GLASS", 1, 4, ["Happy ___!", "Cinderella's slipper material"], "Sand timer"],
-    ["KARMA", 0, 5, ["Cosmic payback"], ""],
-    ["SARCASM", 6, 5, ["\"Oh, that's just great.\""], ""],
-    ["BULLET|PROOF", 2, 6, ["Japan's fast train", "It's in the pudding"], "Like Superman's skin"],
-    ["BELLY|BUTTON", 3, 7, ["Type of flop you do in a pool", "Cute as a ___"], "Innie or outie"],
-    ["CREPE", 0, 8, ["Paper-thin pancake"], ""],
-    ["GOLLUM", 6, 8, ["My precious! (LOTR)"], ""],
-    ["ICARUS", 1, 9, ["Flew too close to the sun"], ""],
-    ["BUZZER", 8, 9, ["Game-show button"], ""],
-    ["LADY|BUG", 0, 10, ["Tramp's sweetheart", "Glitch"], "Red with spots"],
-    ["GRINCH", 8, 10, ["Stole Christmas"], ""],
+    ["LADY|BUG", 2, 1, ["Tramp's sweetheart", "Glitch"], "Red with spots"],
+    ["OREO", 10, 1, ["Double Stuf"], ""],
+    ["BELLY|BUTTON", 1, 2, ["Type of flop you do in a pool", "Cute as a ___"], "Innie or outie"],
+    ["HOUR|GLASS", 4, 3, ["Happy ___!", "Cinderella's slipper material"], "Sand timer"],
+    ["BULLET|PROOF", 0, 4, ["Japan's fast train", "It's in the pudding"], "Like Superman's skin"],
+    ["GOLLUM", 0, 5, ["My precious! (LOTR)"], ""],
+    ["CHOWDER", 7, 5, ["Clam soup"], ""],
+    ["GRINCH", 0, 6, ["Stole Christmas"], ""],
+    ["ICARUS", 8, 6, ["Flew too close to the sun"], ""],
+    ["GROOT", 0, 7, ["I am ___ (GotG)"], ""],
+    ["BUZZER", 8, 7, ["Game-show button"], ""],
+    ["JINX", 0, 8, ["You owe me a soda!"], ""],
+    ["KILT", 6, 8, ["Bagpiper's skirt"], ""],
+    ["HOUDINI", 1, 9, ["Straitjacket legend"], ""],
+    ["KARMA", 9, 9, ["Cosmic payback"], ""],
+    ["CREPE", 0, 10, ["Paper-thin pancake"], ""],
+    ["SARCASM", 6, 10, ["\"Oh, that's just great.\""], ""],
     ["WORKAHOLIC", 0, 1, ["Always on the clock."], "side"],
   ],
   [
@@ -1817,6 +1817,7 @@ function applyHue() {
 const STAMPS = 6;   // sets the bar size: about this many fills on the old point scale
 const ALT = { CLAUSTROPHOBIA: ["CLAUSTROPHOBIC"] };   // other spellings a word accepts (same length)
 const FIRST = { 32: [0, 1] };   // board index: top-word letters that get stamped first (Dec 10: TRANSPORTATION shows T, R first)
+const FIRST_SIDE = { 29: [0, 9, 3, 5] };   // board index: side-word letters stamped first (Dec 7: WORKAHOLIC shows W, C, K, H first)
 const MORE_LETTERS_FROM = 29;   // boards from Dec 7 on: a 20% smaller tank, so 20% more top/side letters per solved word
 
 const $ = id => document.getElementById(id);
@@ -1892,6 +1893,7 @@ function load(i) {
   ORDER = [...PW].map((_, n) => n).sort((a, b) => (a * 37 + i * 11) % 17 - (b * 37 + i * 11) % 17);   // letters unlock out of order
   if (FIRST[i]) ORDER = [...FIRST[i], ...ORDER.filter(n => !FIRST[i].includes(n))];
   ORDER2 = [...P[P.length - 1].w].map((_, n) => n).sort((a, b) => (a * 41 + i * 7) % 13 - (b * 41 + i * 7) % 13);
+  if (FIRST_SIDE[i]) ORDER2 = [...FIRST_SIDE[i], ...ORDER2.filter(n => !FIRST_SIDE[i].includes(n))];
   // a full bar stamps a letter into both special words; words pay 30% over this scale, so the bar fills fast
   { const n = P.map((_, r) => r).filter(r => !isSpecial(r) && !isCompound(r)); AVG = n.length ? Math.round(n.reduce((a, r) => a + plain(r), 0) / n.length / 5) * 5 : 50; }
   BAR = Math.floor(P.reduce((sum, _, r) => sum + (isSpecial(r) ? 0 : baseWorth(r)), 0) * .95 * 1.25 / 1.2 / STAMPS / (i >= MORE_LETTERS_FROM ? 1.2 : 1) / 5) * 5;   // x1.25: power-ups cost 25% more points; /1.2: big-word letters come 20% more often
