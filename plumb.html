@@ -1815,6 +1815,7 @@ function applyHue() {
   $("colorBtn").hidden = false; $("colorBtn").setAttribute("aria-label", `Board color: ${name}`); $("colorBtn").title = name;
 }
 const STAMPS = 6;   // sets the bar size: about this many fills on the old point scale
+const MORE_LETTERS_FROM = 29;   // boards from Dec 7 on: a 20% smaller tank, so 20% more top/side letters per solved word
 
 const $ = id => document.getElementById(id);
 // localStorage, with an in-memory copy for when it's blocked (private windows, previews)
@@ -1890,7 +1891,7 @@ function load(i) {
   ORDER2 = [...P[P.length - 1].w].map((_, n) => n).sort((a, b) => (a * 41 + i * 7) % 13 - (b * 41 + i * 7) % 13);
   // a full bar stamps a letter into both special words; words pay 30% over this scale, so the bar fills fast
   { const n = P.map((_, r) => r).filter(r => !isSpecial(r) && !isCompound(r)); AVG = n.length ? Math.round(n.reduce((a, r) => a + plain(r), 0) / n.length / 5) * 5 : 50; }
-  BAR = Math.floor(P.reduce((sum, _, r) => sum + (isSpecial(r) ? 0 : baseWorth(r)), 0) * .95 * 1.25 / 1.2 / STAMPS / 5) * 5;   // x1.25: power-ups cost 25% more points; /1.2: big-word letters come 20% more often
+  BAR = Math.floor(P.reduce((sum, _, r) => sum + (isSpecial(r) ? 0 : baseWorth(r)), 0) * .95 * 1.25 / 1.2 / STAMPS / (i >= MORE_LETTERS_FROM ? 1.2 : 1) / 5) * 5;   // x1.25: power-ups cost 25% more points; /1.2: big-word letters come 20% more often
   S = store.get(SAVE + i);
   const lay = layoutOf(i);
   if (!S || (S.lay ? S.lay !== lay : !fits(S))) S = fresh();   // no save, or it was made for a different layout of this board
